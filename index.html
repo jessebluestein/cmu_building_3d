@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Residencia Sutuj modelo 3D</title>
-<meta name="claude:search" content="Modelo 3D navegable de la Residencia Sutuj, una casa de block de dos niveles en Guatemala. Se gira y se acerca con el dedo o el mouse, se cambia la hora y el mes para ver cómo entra la luz del sol con los edificios vecinos a cada lado, se quita la losa de techo o el segundo nivel para ver cada planta, y se entra a recorrer los ambientes a la altura de los ojos. Visor de casa en 3D, recorrido virtual.">
+<meta name="claude:search" content="Modelo 3D navegable de la Residencia Sutuj, una casa de block de dos niveles en Guatemala. Se gira y se acerca con el dedo o el mouse, se cambia la hora y el mes para ver cómo entra la luz del sol con los edificios vecinos pegados a cada lado, se quita la losa de techo o el segundo nivel para ver cada planta, y se entra a recorrer los ambientes a la altura de los ojos. Visor de casa en 3D, recorrido virtual.">
 <style>
 :root{ /* one full-screen 3D view; a single control strip along the bottom, thumb reach on a phone */
   --ink:#1d2428; --paper:#f3f1ec; --line:#c9c5bb; --accent:#2f6f8f; --sky:#cfe1ee; --display:"Archivo Narrow","Arial Narrow",sans-serif; --body:"Archivo",system-ui,sans-serif; color-scheme:light}
@@ -23,7 +23,7 @@ body{background:var(--sky);color:var(--ink);font-family:var(--body);overflow:hid
 #top p{margin:0;font-size:12px;text-align:right;max-width:22em}
 </style>
 <canvas id="c"></canvas>
-<div id="top"><h1>Residencia Sutuj</h1><p id="hint">Arrastre para girar. Dos dedos para acercar y mover.</p></div>
+<div id="top"><h1>Residencia Sutuj</h1><p id="hint">Arrastre para girar. Dos dedos o clic derecho para mover. Pellizco o rueda para acercar.</p></div>
 <style>
 #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));background:var(--paper);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .row{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:none}
@@ -49,8 +49,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   <div class="row" style="flex-wrap:wrap"><span>Sol</span><span id="hv">10:00</span>
     <input type="range" id="hora" min="6" max="18" step="0.25" value="10" aria-label="Hora del día">
     <select id="mes" aria-label="Mes"><option value="-23.44">Dic</option><option value="0" selected>Mar / Sep</option><option value="23.44">Jun</option></select>
-    <select id="ori" aria-label="Hacia dónde mira el frente"><option value="180" selected>Frente al sur</option><option value="0">Frente al norte</option><option value="90">Frente al este</option><option value="270">Frente al oeste</option></select>
-    <select id="vec" aria-label="Edificios vecinos"><option value="1">Vecinos a 1.0 m</option><option value="1.5" selected>Vecinos a 1.5 m</option><option value="2">Vecinos a 2.0 m</option><option value="3">Vecinos a 3.0 m</option><option value="0">Sin vecinos</option></select></div>
+    <select id="ori" aria-label="Hacia dónde mira el frente"><option value="180" selected>Frente al sur</option><option value="0">Frente al norte</option><option value="90">Frente al este</option><option value="270">Frente al oeste</option></select></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -91,14 +90,13 @@ for(const n of counts){
     g.add(new THREE.Mesh(gg,new THREE.MeshLambertMaterial({color:0x9cc9ea,transparent:true,opacity:0.38,side:THREE.DoubleSide,depthWrite:false})));}
   scene.add(g); groups.push(g); t0+=n;
 }
-// neighbouring buildings: same size as this house (6 x 12 m, flat roof with parapet at 5.6 m), one on each side; their distance is assumed
+// neighbouring buildings: same size as this house (6 x 12 m, flat roof with parapet at 5.6 m), one on each side, touching it
 const nbMat=new THREE.MeshLambertMaterial({color:0xe2dfd6,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,transparent:true,opacity:1});
 function massing(){const g=new THREE.Group(), w=new THREE.Mesh(new THREE.BoxGeometry(6,5.8,12),nbMat); w.position.set(3,2.7,-6); g.add(w);
   g.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true}); scene.add(g); return g;}
-const nbs=[massing(),massing()], vec=document.getElementById("vec"); let curView="all";
-function setNb(){const gap=parseFloat(vec.value); nbs[0].position.x=-gap-6; nbs[1].position.x=6+gap; nbs.forEach(n=>n.visible=gap>0);
+const nbs=[massing(),massing()]; let curView="all";
+function setNb(){nbs[0].position.x=-6.01; nbs[1].position.x=6.01;                    // the neighbours touch this house on both sides
   const ghost=(curView!=="all"); nbMat.opacity=ghost?0.16:1; nbMat.depthWrite=!ghost; renderer.shadowMap.needsUpdate=true;}
-vec.addEventListener("input",setNb);
 const hint=document.getElementById("hint"), pad=document.getElementById("pad");
 const cam=new THREE.PerspectiveCamera(45,1,0.05,1200);
 const orbit=new THREE.OrbitControls(cam,canvas); orbit.enableDamping=true; orbit.maxPolarAngle=Math.PI/2-0.03; orbit.minDistance=2; orbit.maxDistance=60;
@@ -114,7 +112,7 @@ const ROOMS={sala:[1.5,1.0,1.6,0],cocina:[1.6,6.6,1.6,0],garage:[4.5,0.8,1.6,0],
 let walk=false,yaw=0,pitch=0,move=0,drag=null;
 function enter(r){const [x,y,z,a]=ROOMS[r]; walk=true; orbit.enabled=false; setView("all"); cam.fov=72; cam.updateProjectionMatrix(); cam.position.set(x,z,-y); yaw=a; pitch=0; pad.style.display="flex";
   hint.textContent="Arrastre para mirar. Mantenga las flechas para caminar.";}
-function leave(){walk=false; orbit.enabled=true; pad.style.display="none"; home(); hint.textContent="Arrastre para girar. Dos dedos para acercar y mover.";}
+function leave(){walk=false; orbit.enabled=true; pad.style.display="none"; home(); hint.textContent="Arrastre para girar. Dos dedos o clic derecho para mover. Pellizco o rueda para acercar.";}
 document.getElementById("rooms").addEventListener("click",e=>{const r=e.target.dataset.r; if(!r)return; if(r==="out"){leave(); setView("all");} else enter(r);});
 canvas.addEventListener("pointerdown",e=>{if(walk){drag=[e.clientX,e.clientY]; canvas.setPointerCapture(e.pointerId);}});
 canvas.addEventListener("pointermove",e=>{if(walk&&drag){yaw-=(e.clientX-drag[0])*0.005; pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-drag[1])*0.005)); drag=[e.clientX,e.clientY];}});
