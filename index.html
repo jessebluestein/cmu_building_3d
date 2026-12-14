@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Residencia Sutuj modelo 3D</title>
-<meta name="claude:search" content="Modelo 3D navegable de la Residencia Sutuj, una casa de block de dos niveles en Guatemala. Se gira y se acerca con el dedo o el mouse, se cambia la hora y el mes para ver cómo entra la luz del sol, se quita el techo o el segundo nivel para ver cada planta, y se entra a recorrer los ambientes a la altura de los ojos. Visor de casa en 3D, recorrido virtual.">
+<meta name="claude:search" content="Modelo 3D navegable de la Residencia Sutuj, una casa de block de dos niveles en Guatemala. Se gira y se acerca con el dedo o el mouse, se cambia la hora y el mes para ver cómo entra la luz del sol con los edificios vecinos a cada lado, se quita el techo o el segundo nivel para ver cada planta, y se entra a recorrer los ambientes a la altura de los ojos. Visor de casa en 3D, recorrido virtual.">
 <style>
 :root{ /* one full-screen 3D view; a single control strip along the bottom, thumb reach on a phone */
   --ink:#1d2428; --paper:#f3f1ec; --line:#c9c5bb; --accent:#2f6f8f; --sky:#cfe1ee; --display:"Archivo Narrow","Arial Narrow",sans-serif; --body:"Archivo",system-ui,sans-serif; color-scheme:light}
@@ -49,7 +49,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   <div class="row" style="flex-wrap:wrap"><span>Sol</span><span id="hv">10:00</span>
     <input type="range" id="hora" min="6" max="18" step="0.25" value="10" aria-label="Hora del día">
     <select id="mes" aria-label="Mes"><option value="-23.44">Dic</option><option value="0" selected>Mar / Sep</option><option value="23.44">Jun</option></select>
-    <select id="ori" aria-label="Hacia dónde mira el frente"><option value="180" selected>Frente al sur</option><option value="0">Frente al norte</option><option value="90">Frente al este</option><option value="270">Frente al oeste</option></select></div>
+    <select id="ori" aria-label="Hacia dónde mira el frente"><option value="180" selected>Frente al sur</option><option value="0">Frente al norte</option><option value="90">Frente al este</option><option value="270">Frente al oeste</option></select>
+    <select id="vec" aria-label="Edificios vecinos"><option value="1">Vecinos a 1.0 m</option><option value="1.5" selected>Vecinos a 1.5 m</option><option value="2">Vecinos a 2.0 m</option><option value="3">Vecinos a 3.0 m</option><option value="0">Sin vecinos</option></select></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -69,7 +70,7 @@ renderer.setClearColor(0xcfe1ee,1); renderer.shadowMap.enabled=true; renderer.sh
 const scene=new THREE.Scene(); scene.fog=new THREE.Fog(0xcfe1ee,60,260);
 const hemi=new THREE.HemisphereLight(0xffffff,0x8a8f80,0.6); scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff4e0,0.9); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048);
-const sc=sun.shadow.camera; sc.left=-11; sc.right=11; sc.top=11; sc.bottom=-11; sc.near=1; sc.far=80; sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.03;
+const sc=sun.shadow.camera; sc.left=-15; sc.right=15; sc.top=13; sc.bottom=-13; sc.near=1; sc.far=80; sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.03;
 sun.target.position.set(3,1.5,-6); scene.add(sun); scene.add(sun.target);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshLambertMaterial({color:0x9aa58c}));
 ground.receiveShadow=true; ground.rotation.x=-Math.PI/2; ground.position.set(3,-0.02,-6); scene.add(ground);
@@ -90,14 +91,25 @@ for(const n of counts){
     g.add(new THREE.Mesh(gg,new THREE.MeshLambertMaterial({color:0x9cc9ea,transparent:true,opacity:0.38,side:THREE.DoubleSide,depthWrite:false})));}
   scene.add(g); groups.push(g); t0+=n;
 }
+// neighbouring buildings: same size as this house (6 x 12 m, 5 m to the eave, same roof), one on each side; their distance is assumed
+const nbMat=new THREE.MeshLambertMaterial({color:0xe2dfd6,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,transparent:true,opacity:1});
+function massing(){const g=new THREE.Group(), w=new THREE.Mesh(new THREE.BoxGeometry(6,5.2,12),nbMat); w.position.set(3,2.4,-6); g.add(w);
+  const v=[], r=5.6, q=(a,b,c)=>v.push(...a,...b,...c), A=[-0.4,5,0.3],B=[3,r,0.3],C=[6.4,5,0.3],D=[-0.4,5,-12.3],E=[3,r,-12.3],F=[6.4,5,-12.3];
+  q(A,B,E);q(A,E,D);q(B,C,F);q(B,F,E);q([0,5,0],[6,5,0],[3,r,0]);q([0,5,-12],[3,r,-12],[6,5,-12]);
+  const rg=new THREE.BufferGeometry(); rg.setAttribute("position",new THREE.Float32BufferAttribute(v,3)); rg.computeVertexNormals(); g.add(new THREE.Mesh(rg,nbMat));
+  g.children.forEach(m=>{m.castShadow=true;m.receiveShadow=true}); scene.add(g); return g;}
+const nbs=[massing(),massing()], vec=document.getElementById("vec"); let curView="all";
+function setNb(){const gap=parseFloat(vec.value); nbs[0].position.x=-gap-6; nbs[1].position.x=6+gap; nbs.forEach(n=>n.visible=gap>0);
+  const ghost=(curView!=="all"); nbMat.opacity=ghost?0.16:1; nbMat.depthWrite=!ghost; renderer.shadowMap.needsUpdate=true;}
+vec.addEventListener("input",setNb);
 const hint=document.getElementById("hint"), pad=document.getElementById("pad");
 const cam=new THREE.PerspectiveCamera(45,1,0.05,1200);
 const orbit=new THREE.OrbitControls(cam,canvas); orbit.enableDamping=true; orbit.maxPolarAngle=Math.PI/2-0.03; orbit.minDistance=2; orbit.maxDistance=60;
-function home(){cam.fov=45; cam.updateProjectionMatrix(); cam.position.set(-9,8,9); orbit.target.set(3,2.2,-6); orbit.update();}
+function home(){cam.fov=45; cam.updateProjectionMatrix(); cam.position.set(-5,9,13); orbit.target.set(3,2.2,-6); orbit.update();}
 home();
 function size(){const w=window.innerWidth,h=window.innerHeight; pad.style.bottom=(document.getElementById("bar").offsetHeight+12)+"px"; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix();}
 window.addEventListener("resize",size); size();
-function setView(v){groups[2].visible=(v==="all"); groups[1].visible=(v!=="l1"); renderer.shadowMap.needsUpdate=true;
+function setView(v){groups[2].visible=(v==="all"); groups[1].visible=(v!=="l1"); curView=v; setNb();
   document.querySelectorAll("#views button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));}
 document.getElementById("views").addEventListener("click",e=>{const v=e.target.dataset.v; if(!v)return; if(walk)leave(); setView(v);});
 // walking: eye-height camera, drag to look, hold the arrows to move
@@ -124,7 +136,7 @@ function setSun(){const D=Math.PI/180, lat=14.6*D, dec=parseFloat(mes.value)*D, 
   sun.position.set(3+dx*40,1.5+Math.max(0.02,sinA)*40,-6-dy*40); sun.intensity=1.0*k; hemi.intensity=0.36+0.34*k;
   const sky=new THREE.Color(0x1d2633).lerp(new THREE.Color(0xcfe1ee),k); renderer.setClearColor(sky,1); scene.fog.color.copy(sky);
   hv.textContent=Math.floor(t)+":"+String(Math.round((t%1)*60)).padStart(2,"0"); renderer.shadowMap.needsUpdate=true;}
-for(const el of [hora,mes,ori]) el.addEventListener("input",setSun); setSun();
+for(const el of [hora,mes,ori]) el.addEventListener("input",setSun); setSun(); setNb();
 let last=performance.now();
 function frame(now){const dt=Math.min(0.1,(now-last)/1000); last=now;
   if(walk){const dx=-Math.sin(yaw),dz=-Math.cos(yaw); cam.position.x+=dx*move*1.6*dt; cam.position.z+=dz*move*1.6*dt;
